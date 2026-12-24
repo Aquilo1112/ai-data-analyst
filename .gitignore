@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyc
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtual environment
+.venv/
+venv/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Session cache and backups
+.session_cache/
+_backups/
+
+# Data files
+data/*
+!data/.gitkeep
+!data/sample_data.xlsx
+
+# Generated reports
+reports/*
+!reports/.gitkeep
+
+# Logs
+*.log
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+
+*.bak*
+*.pkl / *.pickle
