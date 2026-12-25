@@ -4,6 +4,8 @@
 
 设计目标是把「AI 负责理解与表达，Pandas 负责计算」严格分离：模型不直接碰原始数据、不自行估算数字，所有结论都来自可复现的工具输出。
 
+> 相关文档：[产品需求文档（PRD）](prd.md) · [测试报告](docs/TEST_REPORT.md) · [意图解析评测报告](docs/INTENT_EVAL.md)
+
 ---
 
 ## 界面预览
@@ -106,6 +108,8 @@ ai-data-analyst/
 ├── tools/
 │   └── analysis_tools.py
 ├── tests/
+│   ├── test_core_assertions.py      # 31 个离线断言用例，无需 API Key
+│   ├── eval_intent.py               # 30 题意图解析评测，需 API Key
 │   ├── test_analysis_tools.py
 │   ├── test_executor_edge_cases.py
 │   ├── test_intent.py
@@ -117,11 +121,14 @@ ai-data-analyst/
 │   └── sample_data.xlsx
 ├── docs/
 │   ├── TEST_REPORT.md
+│   ├── INTENT_EVAL.md               # 当前意图解析评测结果
+│   ├── INTENT_EVAL_v1.md            # 优化提示词前的基线结果
 │   └── screenshots/
 │       ├── product_main.png
 │       └── analysis_result.png
 ├── reports/
 ├── app.py
+├── prd.md
 ├── requirements.txt
 ├── .env.example
 ├── .gitignore
@@ -171,27 +178,47 @@ streamlit run app.py
 
 ---
 
-## 测试
+## 测试与评测
 
-7 个测试脚本位于 `tests/`，均不依赖 pytest，在项目根目录直接运行即可：
+所有脚本均不依赖 pytest，在项目根目录直接运行即可。
+
+**离线核心断言测试（无需 API Key，31 个明确 assert 用例，全部通过）**：
+
+```bash
+python tests/test_core_assertions.py
+```
+
+覆盖工具注册表与函数签名一致性、8 个 Pandas 工具的计算正确性、意图标准化与后端校验、关键词快路径边界、执行器调度与数据范围记录，以及示例数据集成校验。
+
+**早期 7 个脚本级冒烟测试**（多数为 print 式，无异常即通过）：
 
 ```bash
 python tests/test_analysis_tools.py
-python tests/test_intent.py
-python tests/test_tool_executor.py
+python tests/test_intent.py            # 需 API Key
+python tests/test_tool_executor.py     # 需 API Key
 python tests/test_executor_edge_cases.py
-python tests/test_response_generator.py
+python tests/test_response_generator.py # 需 API Key
 python tests/test_response_edge_cases.py
-python tests/test_llm.py          # 需配置 API Key，会真实调用模型
+python tests/test_llm.py               # 需 API Key
 ```
 
-完整的测试环境、逐模块实测结果、已知问题与项目限制见 [docs/TEST_REPORT.md](docs/TEST_REPORT.md)。
+**意图解析评测（需 API Key，30 题，真实调用模型）**：
+
+```bash
+python tests/eval_intent.py            # 结果写入 docs/INTENT_EVAL.md
+```
+
+当前结果：工具选择准确率 28/30（93.3%），关键参数准确率 26/30（86.7%）；优化提示词前的基线为 23/30（见 `docs/INTENT_EVAL_v1.md`）。失败案例与口径限制见 [docs/INTENT_EVAL.md](docs/INTENT_EVAL.md)。
+
+完整测试环境、逐模块实测结果、已知问题与项目限制见 [docs/TEST_REPORT.md](docs/TEST_REPORT.md)。
 
 ---
 
 ## 已知限制
 
 - **单表分析**：当前一次只处理一个上传文件/工作表，暂不支持跨表或跨年份合并对比。
+- **分析意图范围**：仅支持 8 个预定义工具；不支持跨列运算（如「把销售额和退款金额加起来」）或「先筛选再聚合」这类复合任务，遇到时会返回澄清提示。
+- **小模型遵循能力**：在 30 题评测中，8B 模型对多约束复合句仍有少量失误（如多分组维度遗漏、升序判定、先筛选再聚合应澄清），详见评测报告。
 - **本地会话缓存**：`.session_cache/` 使用 pickle 保存会话状态，仅适用于可信的本地环境，不应作为公开服务的安全存储方案；该目录已加入 `.gitignore`，不会提交。
 - **导出范围**：支持 Excel、图表 PNG 与 HTML 报告，暂不支持 CSV 或 PDF 报告导出。
 - **模型依赖**：意图解析与解释生成需要可用的 SiliconFlow API Key；离线时仅能使用数据清洗与内置表格/图表功能。

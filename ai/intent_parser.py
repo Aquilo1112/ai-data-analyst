@@ -5,7 +5,7 @@ import re
 from ai.llm_client import chat_completion
 
 
-# 当前系统允许调用的六个分析工具
+# 当前系统允许调用的 8 个分析工具
 TOOL_SCHEMAS = {
     "calculate_metrics": {
         "description": "计算某个数值字段的统计指标",
@@ -364,6 +364,14 @@ def _keyword_intent(user_question, columns, numeric_columns=None):
     if not question or len(question) > 60:
         return None
 
+    # 复合意图（一句话里还要做别的分析）一律交回大模型，
+    # 避免只解析了前半句而漏掉后半句的任务。
+    compound_markers = [
+        "同时", "并且", "并对比", "并分析", "以及", "而且", "另外", "此外",
+    ]
+    if any(marker in question for marker in compound_markers):
+        return None
+
     numeric_set = set(numeric_columns or [])
 
     mentioned = [
@@ -585,6 +593,28 @@ def parse_user_intent(
    不要猜测，请返回 needs_clarification=true。
 10. 每个工具的 parameters 只能包含该工具 schema 中列出的参数，
     不得给其他工具塞入 categories、periods 等参数。
+11. 用户提到数据中某个分类字段的具体取值并做指标对比（如「新客户和老客户
+    的实付金额均值」「美妆和家具的销售额」）时，即使句子里有「对比」二字，
+    也必须按对应分类字段分组（compare_groups 或 group_and_aggregate），
+    把分组字段填入 group_by，绝不能忽略分组直接做全量指标计算
+    （calculate_metrics）。
+12. group_by 支持字段列表；用户提到多个分组维度时必须全部列入，
+    例如「按省份和商品类别统计」→ group_by=["省份", "商品类别"]，
+    不能只填其中一个字段。
+13. 排序方向由「最高/最低」决定，而不是由「前 N」决定：
+    「最低/最小/最差/倒数/从低到高」即使用「最低的前5笔」也是升序
+    ascending=true；只有「最高/最大/最好/Top N/从高到低」才是降序
+    ascending=false。
+14. filter_data 的 operator 只能是 >、>=、<、<=、==、!=、contains；
+    「等于」必须用 ==，「包含」用 contains。metrics 必须是字符串列表
+    （如 ["mean"]），不能是单个字符串。
+15. 当前不支持跨列运算（如「把销售额和退款金额加起来」），也不支持
+    「先筛选再聚合/分组」（如「订单状态为已完成的销售额总和」）等复合任务；
+    遇到这类问题必须返回 needs_clarification=true 并说明受限原因，
+    不得忽略其中任何条件。
+16. 业务表述含糊、指标或分组口径不明确时（如「哪些商品卖得好」未说明
+    按销售额还是销量、按商品还是类别），返回 needs_clarification=true，
+    不要自行假设口径。
 
 输出格式：
 

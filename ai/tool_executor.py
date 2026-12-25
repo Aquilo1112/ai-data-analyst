@@ -28,12 +28,13 @@ def _get_used_columns(parameters, df_columns):
 
     used = []
 
-    field_parameter_names = {
+    # 固定顺序，保证 data_scope.used_columns 输出可复现
+    field_parameter_names = (
         "column",
         "group_by",
         "value_column",
         "date_column",
-    }
+    )
 
     for key in field_parameter_names:
         value = parameters.get(key)
